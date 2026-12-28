@@ -1,0 +1,1698 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>MATURA: ARKUSZ GROZY</title>
+<style>
+  :root {
+    --void: #040406;
+    --paper: #e8e4d8;
+    --ink: #141619;
+    --blood: #a10d17;
+    --blood-bright: #ff1a2a;
+    --font-serif: Georgia, "Times New Roman", Times, serif;
+    --font-mono: "Courier New", Courier, monospace;
+  }
+
+  * {
+    box-sizing: border-box;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--void);
+    color: #e8e6e1;
+    font-family: var(--font-serif);
+  }
+
+  /* PŁÓTNA: sala gimnastyczna i jumpscare */
+  #sceneCanvas, #jumpscareCanvas {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    display: block;
+  }
+
+  #sceneCanvas {
+    z-index: 1;
+    opacity: 0;
+    transition: opacity 0.6s ease, filter 0.25s ease;
+  }
+  body.in-game #sceneCanvas {
+    opacity: 1;
+  }
+
+  #jumpscareCanvas {
+    z-index: 90;
+    pointer-events: none;
+    opacity: 0;
+    background: #000;
+    transform-origin: center center;
+  }
+
+  /* Nakładki filmowe */
+  .overlay-vignette {
+    position: fixed;
+    inset: 0;
+    z-index: 4;
+    pointer-events: none;
+    background: radial-gradient(ellipse at center, rgba(0,0,0,0) 32%, rgba(0,0,0,0.72) 82%, rgba(0,0,0,0.97) 100%);
+  }
+
+  .overlay-grain {
+    position: fixed;
+    inset: -20%;
+    width: 140%;
+    height: 140%;
+    z-index: 5;
+    pointer-events: none;
+    opacity: 0;
+    background-image:
+      repeating-radial-gradient(circle at 18% 35%, rgba(255,255,255,0.2) 0, rgba(0,0,0,0.2) 1px, transparent 2px),
+      repeating-linear-gradient(90deg, rgba(255,255,255,0.04) 0 1px, transparent 1px 3px);
+    animation: grainShift 0.2s steps(3) infinite;
+    mix-blend-mode: screen;
+    transition: opacity 0.5s ease;
+  }
+  body.in-game .overlay-grain { opacity: 0.08; }
+
+  .danger-pulse {
+    position: fixed;
+    inset: 0;
+    z-index: 6;
+    pointer-events: none;
+    opacity: 0;
+    background: radial-gradient(circle at 50% 45%, transparent 28%, rgba(165, 0, 14, 0.58) 100%);
+    transition: opacity 0.35s ease;
+  }
+  body.stress-1 .danger-pulse { opacity: 0.26; }
+  body.stress-2 .danger-pulse {
+    opacity: 0.65;
+    animation: heartbeatPulse 0.8s ease-in-out infinite;
+  }
+  body.stress-2 #sceneCanvas {
+    filter: contrast(1.22) saturate(0.72) hue-rotate(-12deg);
+  }
+
+  body.glitch-hit #sceneCanvas,
+  body.glitch-hit .paper-sheet {
+    filter: drop-shadow(-4px 0 0 rgba(255,0,35,0.75)) drop-shadow(4px 0 0 rgba(0,255,230,0.6)) contrast(1.35);
+  }
+
+  body.screen-shake {
+    animation: violentShake 0.08s infinite linear;
+  }
+
+  #flashOverlay {
+    position: fixed;
+    inset: 0;
+    z-index: 95;
+    pointer-events: none;
+    opacity: 0;
+    background: #fff;
+  }
+
+  #jumpscareCaption {
+    position: fixed;
+    inset: 0;
+    z-index: 96;
+    pointer-events: none;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    padding-bottom: 10vh;
+    opacity: 0;
+    font-family: var(--font-serif);
+    font-size: clamp(2rem, 6vw, 4.4rem);
+    font-weight: 900;
+    letter-spacing: 0.2em;
+    color: #ff1e2b;
+    text-shadow: 0 0 24px #ff0011, 4px 0 0 #00fff2, -4px 0 0 #ff003c;
+    text-transform: uppercase;
+    text-align: center;
+  }
+
+  /* EKRANY */
+  .screen {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+  }
+  .screen.active { display: flex; }
+
+  /* 1. SKRAJNIE MINIMALISTYCZNY EKRAN GŁÓWNY */
+  #startScreen {
+    background: radial-gradient(circle at center, #08080c 0%, #040406 68%, #000 100%);
+    text-align: center;
+    gap: 28px;
+  }
+
+  .minimal-title {
+    margin: 0;
+    font-family: var(--font-serif);
+    font-size: clamp(2rem, 6vw, 4.2rem);
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    color: #f2f0ea;
+    text-transform: uppercase;
+    text-shadow: 0 0 24px rgba(255, 255, 255, 0.08);
+    animation: eerieFlicker 4.5s infinite;
+  }
+
+  .minimal-epilepsy {
+    max-width: 560px;
+    margin: 0;
+    font-family: var(--font-mono);
+    font-size: clamp(0.78rem, 1.5vw, 0.9rem);
+    line-height: 1.55;
+    color: #b7b3ac;
+    letter-spacing: 0.02em;
+  }
+
+  .minimal-play-btn {
+    appearance: none;
+    background: #f2f0ea;
+    color: #040406;
+    border: 2px solid #f2f0ea;
+    border-radius: 0;
+    padding: 15px 52px;
+    font-family: var(--font-mono);
+    font-size: 1.05rem;
+    font-weight: 700;
+    letter-spacing: 0.24em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease, transform 0.12s ease;
+  }
+  .minimal-play-btn:hover {
+    background: transparent;
+    color: #f2f0ea;
+  }
+  .minimal-play-btn:active {
+    transform: scale(0.97);
+  }
+
+  /* 2. EKRAN ROZGRYWKI */
+  #gameScreen {
+    justify-content: flex-end;
+    padding: 12px 14px 18px;
+    pointer-events: none;
+  }
+
+  .mute-corner-btn {
+    position: fixed;
+    top: 14px;
+    right: 14px;
+    z-index: 35;
+    pointer-events: auto;
+    appearance: none;
+    background: rgba(8, 9, 12, 0.72);
+    color: #d6d3cb;
+    border: 1px solid rgba(255,255,255,0.22);
+    padding: 6px 12px;
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    letter-spacing: 0.08em;
+    cursor: pointer;
+  }
+  .mute-corner-btn:hover {
+    background: rgba(25, 28, 34, 0.9);
+    color: #fff;
+  }
+
+  .paper-sheet {
+    pointer-events: auto;
+    width: min(860px, 96vw);
+    background:
+      linear-gradient(180deg, rgba(255,255,255,0.34) 0%, rgba(195,188,168,0.18) 100%),
+      var(--paper);
+    color: var(--ink);
+    border: 1px solid #96907e;
+    box-shadow:
+      0 20px 55px rgba(0,0,0,0.88),
+      inset 0 0 38px rgba(90, 82, 60, 0.16);
+    padding: clamp(14px, 2.4vw, 24px) clamp(16px, 3vw, 28px);
+    position: relative;
+    transform: perspective(1200px) rotateX(2deg);
+    transform-origin: bottom center;
+  }
+  @media (max-width: 640px) {
+    .paper-sheet { transform: none; }
+  }
+
+  .paper-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    border-bottom: 1.5px solid #22252a;
+    padding-bottom: 8px;
+    margin-bottom: 14px;
+    font-family: var(--font-mono);
+    font-size: 0.82rem;
+    flex-wrap: wrap;
+  }
+
+  .q-counter {
+    font-weight: 700;
+    color: #16181c;
+    letter-spacing: 0.06em;
+  }
+
+  .strike-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: #3d3a32;
+    font-size: 0.78rem;
+  }
+
+  .strike-mark {
+    display: inline-block;
+    width: 18px;
+    height: 18px;
+    border: 1.5px solid #555;
+    text-align: center;
+    line-height: 15px;
+    font-weight: 900;
+    color: transparent;
+    transition: all 0.2s ease;
+  }
+  .strike-mark.active {
+    border-color: var(--blood);
+    background: rgba(161, 13, 23, 0.15);
+    color: var(--blood);
+  }
+
+  .question-text {
+    font-family: var(--font-serif);
+    font-size: clamp(0.98rem, 1.9vw, 1.16rem);
+    line-height: 1.58;
+    margin: 0 0 16px;
+    color: #101215;
+  }
+
+  /* Typografia matematyczna */
+  .math {
+    font-family: "Cambria Math", "STIX Two Math", Georgia, serif;
+    font-style: italic;
+    white-space: nowrap;
+  }
+  .math-n {
+    font-family: "Cambria Math", Georgia, serif;
+    font-style: normal;
+  }
+  .frac {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    vertical-align: middle;
+    font-size: 0.86em;
+    line-height: 1.05;
+    margin: 0 2px;
+  }
+  .frac > span:first-child {
+    border-bottom: 1.2px solid currentColor;
+    padding: 0 3px 1px;
+  }
+  .frac > span:last-child {
+    padding: 1px 3px 0;
+  }
+  .sys {
+    display: inline-flex;
+    align-items: center;
+    vertical-align: middle;
+    margin: 0 4px;
+  }
+  .sys-brace {
+    font-size: 2.1em;
+    line-height: 0.8;
+    font-weight: 300;
+    margin-right: 3px;
+    transform: translateY(-2px);
+  }
+  .sys-rows {
+    display: inline-flex;
+    flex-direction: column;
+    line-height: 1.3;
+    font-size: 0.94em;
+  }
+
+  .options-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  @media (max-width: 600px) {
+    .options-grid { grid-template-columns: 1fr; }
+  }
+
+  .option-btn {
+    appearance: none;
+    text-align: left;
+    background: rgba(255,255,255,0.55);
+    border: 1.5px solid #4e4a3f;
+    padding: 11px 13px;
+    color: #141619;
+    font-family: var(--font-serif);
+    font-size: clamp(0.92rem, 1.7vw, 1.04rem);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    transition: background 0.14s ease, border-color 0.14s ease;
+  }
+  .option-btn:hover:not(:disabled) {
+    background: rgba(255,255,255,0.92);
+    border-color: #000;
+  }
+  .option-btn:disabled { cursor: default; }
+
+  .opt-letter {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    border: 1.5px solid #2b2d30;
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+    font-weight: 700;
+    flex-shrink: 0;
+  }
+
+  .option-btn.correct {
+    background: #d3e9d6;
+    border-color: #186125;
+    color: #0c3b14;
+  }
+  .option-btn.correct .opt-letter {
+    background: #186125;
+    border-color: #186125;
+    color: #fff;
+  }
+
+  .option-btn.wrong {
+    background: #f2cfd1;
+    border-color: var(--blood);
+    color: #54040a;
+    text-decoration: line-through;
+    text-decoration-thickness: 2px;
+  }
+  .option-btn.wrong .opt-letter {
+    background: var(--blood);
+    border-color: var(--blood);
+    color: #fff;
+  }
+
+  .next-row {
+    margin-top: 12px;
+    display: none;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    font-family: var(--font-mono);
+    font-size: 0.84rem;
+  }
+  .next-row.show { display: flex; }
+
+  .next-status-ok { color: #165922; font-weight: 700; }
+  .next-status-err { color: var(--blood); font-weight: 700; }
+
+  .btn-next {
+    appearance: none;
+    background: #141619;
+    color: #f2f0ea;
+    border: 1px solid #000;
+    padding: 9px 20px;
+    font-family: var(--font-mono);
+    font-size: 0.82rem;
+    letter-spacing: 0.1em;
+    cursor: pointer;
+  }
+  .btn-next:hover { background: #2c3036; }
+
+  /* 3. EKRAN KOŃCOWY */
+  #endScreen {
+    background: rgba(4, 4, 6, 0.94);
+    text-align: center;
+  }
+
+  .end-card {
+    width: min(600px, 94vw);
+    background: var(--paper);
+    color: var(--ink);
+    border: 2px solid #2b2923;
+    padding: clamp(22px, 4vw, 38px);
+    box-shadow: 0 28px 80px rgba(0,0,0,0.95);
+  }
+
+  .end-verdict {
+    font-size: clamp(1.15rem, 2.8vw, 1.55rem);
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    margin: 10px 0 20px;
+    text-transform: uppercase;
+  }
+  .end-verdict.pass { color: #155c21; }
+  .end-verdict.fail { color: var(--blood); }
+
+  .end-stats {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    margin-bottom: 24px;
+    font-family: var(--font-mono);
+  }
+  .end-tile {
+    background: rgba(0,0,0,0.06);
+    border: 1px solid #a29c8b;
+    padding: 12px 8px;
+  }
+  .end-tile .v { font-size: 1.5rem; font-weight: 700; }
+  .end-tile .l { font-size: 0.72rem; text-transform: uppercase; color: #47443c; margin-top: 4px; }
+
+  .end-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    justify-content: center;
+  }
+
+  .end-btn {
+    appearance: none;
+    background: #141619;
+    color: #f2f0ea;
+    border: 1.5px solid #141619;
+    padding: 11px 24px;
+    font-family: var(--font-mono);
+    font-size: 0.85rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    cursor: pointer;
+  }
+  .end-btn.secondary {
+    background: transparent;
+    color: #141619;
+  }
+  .end-btn:hover { opacity: 0.85; }
+
+  /* ANIMACJE */
+  @keyframes eerieFlicker {
+    0%, 88%, 92%, 100% { opacity: 1; }
+    89% { opacity: 0.55; }
+    90% { opacity: 0.92; }
+    91% { opacity: 0.4; }
+  }
+
+  @keyframes grainShift {
+    0% { transform: translate(0, 0); }
+    33% { transform: translate(-2%, 1.5%); }
+    66% { transform: translate(1.5%, -2%); }
+    100% { transform: translate(0, 0); }
+  }
+
+  @keyframes heartbeatPulse {
+    0%, 100% { opacity: 0.38; }
+    18% { opacity: 0.86; }
+    34% { opacity: 0.48; }
+    48% { opacity: 0.78; }
+  }
+
+  @keyframes violentShake {
+    0% { transform: translate(0, 0) rotate(0deg); }
+    20% { transform: translate(-12px, 8px) rotate(-0.9deg); }
+    40% { transform: translate(10px, -10px) rotate(1deg); }
+    60% { transform: translate(-9px, -6px) rotate(-0.6deg); }
+    80% { transform: translate(13px, 5px) rotate(0.8deg); }
+    100% { transform: translate(0, 0) rotate(0deg); }
+  }
+</style>
+</head>
+<body>
+
+  <!-- Płótno sali gimnastycznej -->
+  <canvas id="sceneCanvas"></canvas>
+
+  <!-- Nakładki filmowe -->
+  <div class="overlay-vignette"></div>
+  <div class="overlay-grain"></div>
+  <div class="danger-pulse"></div>
+
+  <!-- Pełnoekranowe płótno do jumpscare'ów -->
+  <canvas id="jumpscareCanvas"></canvas>
+  <div id="flashOverlay"></div>
+  <div id="jumpscareCaption"></div>
+
+  <!-- 1. MINIMALISTYCZNY EKRAN GŁÓWNY (WYŁĄCZNIE 3 ELEMENTY) -->
+  <section id="startScreen" class="screen active">
+    <h1 class="minimal-title">MATURA: ARKUSZ GROZY</h1>
+    <p class="minimal-epilepsy">OSTRZEŻENIE O EPILEPSJI: Gra zawiera nagłe błyski światła, gwałtowne zmiany obrazu i głośne dźwięki, które mogą wywołać atak u osób z padaczką fotogenną.</p>
+    <button id="playBtn" class="minimal-play-btn">GRAJ</button>
+  </section>
+
+  <!-- 2. EKRAN GRY -->
+  <section id="gameScreen" class="screen">
+    <button id="muteBtn" class="mute-corner-btn">DŹWIĘK: WŁ</button>
+
+    <div class="paper-sheet" id="paperSheet">
+      <div class="paper-header">
+        <span class="q-counter" id="qCounter">1 / 16</span>
+        <span class="strike-wrap">
+          <span>BŁĘDY:</span>
+          <span class="strike-mark" id="strike1">✕</span>
+          <span class="strike-mark" id="strike2">✕</span>
+          <span class="strike-mark" id="strike3">✕</span>
+        </span>
+      </div>
+
+      <p class="question-text" id="questionText"></p>
+
+      <div class="options-grid" id="optionsGrid"></div>
+
+      <div class="next-row" id="nextRow">
+        <span id="statusText"></span>
+        <button id="nextBtn" class="btn-next">NASTĘPNE →</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. EKRAN KOŃCOWY -->
+  <section id="endScreen" class="screen">
+    <div class="end-card">
+      <div style="font-family:var(--font-mono);font-size:0.78rem;letter-spacing:0.14em;color:#4a473f;">
+        WYNIK EGZAMINU
+      </div>
+      <div id="endVerdict" class="end-verdict"></div>
+
+      <div class="end-stats">
+        <div class="end-tile">
+          <div class="v" id="endScore">0/16</div>
+          <div class="l">Poprawne</div>
+        </div>
+        <div class="end-tile">
+          <div class="v" id="endPct">0%</div>
+          <div class="l">Wynik</div>
+        </div>
+        <div class="end-tile">
+          <div class="v" id="endScares">0</div>
+          <div class="l">Jumpscare'y</div>
+        </div>
+      </div>
+
+      <div class="end-actions">
+        <button id="retryBtn" class="end-btn">JESZCZE RAZ</button>
+        <button id="homeBtn" class="end-btn secondary">WRÓĆ NA EKRAN GŁÓWNY</button>
+      </div>
+    </div>
+  </section>
+
+<script>
+(() => {
+  "use strict";
+
+  /* =========================================================
+     1. 16 ZWERYFIKOWANYCH ZADAŃ (FUNKCJA LINIOWA - ROZSZERZENIE)
+     ========================================================= */
+  const QUESTIONS = [
+    {
+      q: `Dla jakiej wartości parametru <span class="math">m</span> proste <span class="math">l₁: (m − 2)x + 3y − 5 = 0</span> oraz <span class="math">l₂: 2x − (m + 1)y + 1 = 0</span> są prostopadłe?`,
+      options: [
+        { html: `<span class="math">m = −7</span>`, ok: true },
+        { html: `<span class="math">m = 7</span>`, ok: false },
+        { html: `<span class="math">m = −1</span>`, ok: false },
+        { html: `<span class="math">m = 5</span>`, ok: false }
+      ]
+    },
+    {
+      q: `Dla jakiej wartości parametru <span class="math">m</span> proste <span class="math">l₁: mx + y − 2 = 0</span> oraz <span class="math">l₂: 4x + my + 4 = 0</span> są równoległe i rozłączne?`,
+      options: [
+        { html: `<span class="math">m = 2</span>`, ok: true },
+        { html: `<span class="math">m = −2</span>`, ok: false },
+        { html: `<span class="math">m = 2</span> lub <span class="math">m = −2</span>`, ok: false },
+        { html: `<span class="math">m = 0</span>`, ok: false }
+      ]
+    },
+    {
+      q: `Funkcja liniowa <span class="math">f(x) = (2m − 6)x + m² − 9</span> jest malejąca i jej wykres przecina oś <span class="math">Oy</span> powyżej osi <span class="math">Ox</span>. Wyznacz zbiór wartości <span class="math">m</span>.`,
+      options: [
+        { html: `<span class="math">(−∞, −3)</span>`, ok: true },
+        { html: `<span class="math">(−3, 3)</span>`, ok: false },
+        { html: `<span class="math">(−∞, 3)</span>`, ok: false },
+        { html: `<span class="math">(3, +∞)</span>`, ok: false }
+      ]
+    },
+    {
+      q: `Oblicz pole trójkąta ograniczonego osiami układu współrzędnych oraz prostą <span class="math">3x − 4y + 24 = 0</span>.`,
+      options: [
+        { html: `<span class="math-n">24</span>`, ok: true },
+        { html: `<span class="math-n">48</span>`, ok: false },
+        { html: `<span class="math-n">12</span>`, ok: false },
+        { html: `<span class="math-n">18</span>`, ok: false }
+      ]
+    },
+    {
+      q: `Funkcja liniowa <span class="math">f</span> spełnia warunek <span class="math">f(2x + 1) = 4x − 3</span> dla każdego <span class="math">x ∈ ℝ</span>. Ile wynosi <span class="math">f(5)</span>?`,
+      options: [
+        { html: `<span class="math-n">5</span>`, ok: true },
+        { html: `<span class="math-n">17</span>`, ok: false },
+        { html: `<span class="math-n">7</span>`, ok: false },
+        { html: `<span class="math-n">1</span>`, ok: false }
+      ]
+    },
+    {
+      q: `Oblicz odległość punktu <span class="math">P = (2, −1)</span> od prostej <span class="math">l: 3x − 4y + 5 = 0</span>.`,
+      options: [
+        { html: `<span class="math-n">3</span>`, ok: true },
+        { html: `<span class="math-n">5</span>`, ok: false },
+        { html: `<span class="math-n">1</span>`, ok: false },
+        { html: `<span class="math-n">15</span>`, ok: false }
+      ]
+    },
+    {
+      q: `Proste <span class="math">y = ax + 3</span> oraz <span class="math">y = 2x − 5</span> przecinają się w punkcie leżącym na osi <span class="math">Ox</span>. Wyznacz <span class="math">a</span>.`,
+      options: [
+        { html: `<span class="math">−<span class="frac"><span>6</span><span>5</span></span></span>`, ok: true },
+        { html: `<span class="math"><span class="frac"><span>6</span><span>5</span></span></span>`, ok: false },
+        { html: `<span class="math">−<span class="frac"><span>5</span><span>6</span></span></span>`, ok: false },
+        { html: `<span class="math-n">−2</span>`, ok: false }
+      ]
+    },
+    {
+      q: `Dla jakiej wartości parametru <span class="math">m</span> układ równań <span class="sys"><span class="sys-brace">{</span><span class="sys-rows"><span class="math">(m + 1)x + 2y = 6</span><span class="math">3x + my = 6</span></span></span> jest nieoznaczony?`,
+      options: [
+        { html: `<span class="math">m = 2</span>`, ok: true },
+        { html: `<span class="math">m = −3</span>`, ok: false },
+        { html: `<span class="math">m = 2</span> lub <span class="math">m = −3</span>`, ok: false },
+        { html: `<span class="math">m = 1</span>`, ok: false }
+      ]
+    },
+    {
+      q: `Funkcja liniowa <span class="math">f(x) = (m² − 4)x + m − 2</span> jest stała i nie ma miejsc zerowych. Wyznacz <span class="math">m</span>.`,
+      options: [
+        { html: `<span class="math">m = −2</span>`, ok: true },
+        { html: `<span class="math">m = 2</span>`, ok: false },
+        { html: `<span class="math">m = 0</span>`, ok: false },
+        { html: `<span class="math">m = −4</span>`, ok: false }
+      ]
+    },
+    {
+      q: `Punkt <span class="math">A = (1, 4)</span> odbito symetrycznie względem prostej <span class="math">y = x − 1</span>. Wyznacz współrzędne punktu <span class="math">A'</span>.`,
+      options: [
+        { html: `<span class="math-n">(5, 0)</span>`, ok: true },
+        { html: `<span class="math-n">(4, 1)</span>`, ok: false },
+        { html: `<span class="math-n">(3, 2)</span>`, ok: false },
+        { html: `<span class="math-n">(0, 5)</span>`, ok: false }
+      ]
+    },
+    {
+      q: `Wyznacz miejsce zerowe funkcji <span class="math">g(x) = f(x − 3) + 2</span>, jeśli <span class="math">f(x) = −2x + 4</span>.`,
+      options: [
+        { html: `<span class="math-n">6</span>`, ok: true },
+        { html: `<span class="math-n">2</span>`, ok: false },
+        { html: `<span class="math-n">5</span>`, ok: false },
+        { html: `<span class="math-n">−6</span>`, ok: false }
+      ]
+    },
+    {
+      q: `Dla jakich wartości <span class="math">k</span> punkt przecięcia prostych <span class="math">y = 2x − k</span> oraz <span class="math">y = −x + 2k + 3</span> leży w pierwszej ćwiartce układu współrzędnych?`,
+      options: [
+        { html: `<span class="math">k ∈ (−1, +∞)</span>`, ok: true },
+        { html: `<span class="math">k ∈ (−2, +∞)</span>`, ok: false },
+        { html: `<span class="math">k ∈ (−1, 2)</span>`, ok: false },
+        { html: `<span class="math">k ∈ (1, +∞)</span>`, ok: false }
+      ]
+    },
+    {
+      q: `Oblicz odległość między prostymi równoległymi <span class="math">5x − 12y + 7 = 0</span> oraz <span class="math">5x − 12y − 19 = 0</span>.`,
+      options: [
+        { html: `<span class="math-n">2</span>`, ok: true },
+        { html: `<span class="math-n">26</span>`, ok: false },
+        { html: `<span class="math-n">1</span>`, ok: false },
+        { html: `<span class="math"><span class="frac"><span>12</span><span>13</span></span></span>`, ok: false }
+      ]
+    },
+    {
+      q: `Dla jakiej wartości parametru <span class="math">a</span> funkcja <span class="math">f(x) = (2a − 1)x + 3</span> spełnia warunek <span class="math">f(x₁) − f(x₂) = 5(x₁ − x₂)</span> dla dowolnych <span class="math">x₁ ≠ x₂</span>?`,
+      options: [
+        { html: `<span class="math">a = 3</span>`, ok: true },
+        { html: `<span class="math">a = 2</span>`, ok: false },
+        { html: `<span class="math">a = 5</span>`, ok: false },
+        { html: `<span class="math">a = −2</span>`, ok: false }
+      ]
+    },
+    {
+      q: `Wyznacz wartość parametru <span class="math">m</span>, dla którego punkt <span class="math">A = (m, 2m + 1)</span> leży na prostej przechodzącej przez punkty <span class="math">B = (1, 1)</span> i <span class="math">C = (3, 7)</span>.`,
+      options: [
+        { html: `<span class="math">m = 3</span>`, ok: true },
+        { html: `<span class="math">m = 1</span>`, ok: false },
+        { html: `<span class="math">m = −3</span>`, ok: false },
+        { html: `<span class="math">m = 2</span>`, ok: false }
+      ]
+    },
+    {
+      q: `Jaki kąt ostry tworzy prosta <span class="math">y = <span class="frac"><span>√3</span><span>3</span></span>x − 4</span> z osią <span class="math">Ox</span>?`,
+      options: [
+        { html: `<span class="math-n">30°</span>`, ok: true },
+        { html: `<span class="math-n">60°</span>`, ok: false },
+        { html: `<span class="math-n">45°</span>`, ok: false },
+        { html: `<span class="math-n">15°</span>`, ok: false }
+      ]
+    }
+  ];
+
+  /* =========================================================
+     2. STAN GRY
+     ========================================================= */
+  const state = {
+    inGame: false,
+    qIndex: 0,
+    score: 0,
+    cycleErrors: 0,
+    totalErrors: 0,
+    jumpscares: 0,
+    scareVariant: 0,
+    answered: false,
+    locked: false,
+    muted: false,
+    shuffledOptions: []
+  };
+
+  /* =========================================================
+     3. PROCEDURALNY SILNIK AUDIO (WEB AUDIO API)
+     ========================================================= */
+  const AudioEngine = {
+    ctx: null,
+    master: null,
+    humGain: null,
+    droneGain: null,
+    droneOsc2: null,
+    startedLoops: false,
+
+    init() {
+      if (!this.ctx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        this.ctx = new AC();
+        this.master = this.ctx.createGain();
+        this.master.gain.value = state.muted ? 0 : 0.85;
+        this.master.connect(this.ctx.destination);
+
+        // Buczenie jarzeniówek
+        this.humGain = this.ctx.createGain();
+        this.humGain.gain.value = 0.035;
+        const hum = this.ctx.createOscillator();
+        hum.type = "sawtooth";
+        hum.frequency.value = 50;
+        const hFilt = this.ctx.createBiquadFilter();
+        hFilt.type = "lowpass";
+        hFilt.frequency.value = 175;
+        hum.connect(hFilt);
+        hFilt.connect(this.humGain);
+        this.humGain.connect(this.master);
+        hum.start();
+
+        // Niski drone
+        this.droneGain = this.ctx.createGain();
+        this.droneGain.gain.value = 0.05;
+        const d1 = this.ctx.createOscillator();
+        d1.type = "triangle";
+        d1.frequency.value = 41;
+        this.droneOsc2 = this.ctx.createOscillator();
+        this.droneOsc2.type = "sine";
+        this.droneOsc2.frequency.value = 62;
+        d1.connect(this.droneGain);
+        this.droneOsc2.connect(this.droneGain);
+        this.droneGain.connect(this.master);
+        d1.start();
+        this.droneOsc2.start();
+      }
+      if (this.ctx.state === "suspended") this.ctx.resume();
+
+      if (!this.startedLoops) {
+        this.startedLoops = true;
+        this.runLoops();
+      }
+    },
+
+    toggleMute() {
+      state.muted = !state.muted;
+      if (this.master) {
+        this.master.gain.setTargetAtTime(state.muted ? 0 : 0.85, this.ctx.currentTime, 0.03);
+      }
+      return state.muted;
+    },
+
+    runLoops() {
+      // Tykanie zegara
+      const tick = () => {
+        if (this.ctx && state.inGame && !state.locked) {
+          this.playTick(state.cycleErrors === 2 ? 1.15 : 0.65);
+        }
+        const delay = state.cycleErrors === 2 ? 500 : state.cycleErrors === 1 ? 820 : 1000;
+        setTimeout(tick, delay);
+      };
+      tick();
+
+      // Bicie serca
+      const beat = () => {
+        if (this.ctx && state.inGame && !state.locked) {
+          if (state.cycleErrors === 1) this.playHeartbeat(0.32);
+          if (state.cycleErrors === 2) this.playHeartbeat(0.75);
+        }
+        setTimeout(beat, state.cycleErrors === 2 ? 560 : 980);
+      };
+      beat();
+
+      // Szuranie papieru / długopisów
+      setInterval(() => {
+        if (!this.ctx || !state.inGame || state.locked || state.cycleErrors === 2) return;
+        if (Math.random() < (state.cycleErrors === 0 ? 0.6 : 0.25)) this.playScratch();
+      }, 1050);
+
+      // Skrzypiące kroki nauczyciela
+      setInterval(() => {
+        if (!this.ctx || !state.inGame || state.locked) return;
+        if (state.cycleErrors >= 1 && Math.random() < (state.cycleErrors === 2 ? 0.72 : 0.45)) {
+          this.playFootstep(state.cycleErrors === 2 ? 0.52 : 0.25);
+        }
+      }, 1450);
+    },
+
+    updateStress() {
+      if (!this.ctx) return;
+      const now = this.ctx.currentTime;
+      if (state.cycleErrors === 0) {
+        this.droneGain.gain.setTargetAtTime(0.05, now, 0.35);
+        this.droneOsc2.frequency.setTargetAtTime(62, now, 0.35);
+      } else if (state.cycleErrors === 1) {
+        this.droneGain.gain.setTargetAtTime(0.15, now, 0.25);
+        this.droneOsc2.frequency.setTargetAtTime(58, now, 0.25);
+      } else {
+        this.droneGain.gain.setTargetAtTime(0.28, now, 0.2);
+        this.droneOsc2.frequency.setTargetAtTime(44, now, 0.2);
+      }
+    },
+
+    playTick(v) {
+      const t = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = "square";
+      osc.frequency.setValueAtTime(1450, t);
+      osc.frequency.exponentialRampToValueAtTime(240, t + 0.02);
+      g.gain.setValueAtTime(0.026 * v, t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.025);
+      osc.connect(g); g.connect(this.master);
+      osc.start(t); osc.stop(t + 0.03);
+    },
+
+    playHeartbeat(vol) {
+      const t = this.ctx.currentTime;
+      [0, 0.17].forEach((off, i) => {
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(i === 0 ? 74 : 58, t + off);
+        osc.frequency.exponentialRampToValueAtTime(28, t + off + 0.14);
+        g.gain.setValueAtTime(0.001, t + off);
+        g.gain.linearRampToValueAtTime(vol * (i === 0 ? 0.5 : 0.35), t + off + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + off + 0.16);
+        osc.connect(g); g.connect(this.master);
+        osc.start(t + off); osc.stop(t + off + 0.18);
+      });
+    },
+
+    playScratch() {
+      const t = this.ctx.currentTime;
+      const len = Math.floor(this.ctx.sampleRate * 0.12);
+      const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * 0.25;
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      const f = this.ctx.createBiquadFilter();
+      f.type = "highpass";
+      f.frequency.value = 3400 + Math.random() * 1400;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.035, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+      src.connect(f); f.connect(g); g.connect(this.master);
+      src.start(t);
+    },
+
+    playFootstep(vol) {
+      const t = this.ctx.currentTime;
+      const len = Math.floor(this.ctx.sampleRate * 0.1);
+      const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.26));
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      const f = this.ctx.createBiquadFilter();
+      f.type = "bandpass";
+      f.frequency.value = 175 + Math.random() * 120;
+      f.Q.value = 1.6;
+      const g = this.ctx.createGain();
+      g.gain.value = vol * 0.45;
+      src.connect(f); f.connect(g); g.connect(this.master);
+      src.start(t);
+    },
+
+    playCorrect() {
+      if (!this.ctx) return;
+      const t = this.ctx.currentTime;
+      [220, 277.2, 329.6].forEach((freq, i) => {
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.value = freq;
+        g.gain.setValueAtTime(0.001, t + i * 0.04);
+        g.gain.linearRampToValueAtTime(0.08, t + i * 0.04 + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.04 + 0.4);
+        osc.connect(g); g.connect(this.master);
+        osc.start(t + i * 0.04); osc.stop(t + i * 0.04 + 0.45);
+      });
+    },
+
+    playWrong() {
+      if (!this.ctx) return;
+      const t = this.ctx.currentTime;
+      [142, 155].forEach(freq => {
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = "sawtooth";
+        osc.frequency.setValueAtTime(freq, t);
+        osc.frequency.exponentialRampToValueAtTime(66, t + 0.35);
+        const f = this.ctx.createBiquadFilter();
+        f.type = "lowpass";
+        f.frequency.value = 900;
+        g.gain.setValueAtTime(0.24, t);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.38);
+        osc.connect(f); f.connect(g); g.connect(this.master);
+        osc.start(t); osc.stop(t + 0.4);
+      });
+    },
+
+    playJumpscare(variant) {
+      if (!this.ctx) return;
+      const t = this.ctx.currentTime;
+      const dur = 1.65;
+
+      // Przesterowany sub-bas
+      const sub = this.ctx.createOscillator();
+      const subG = this.ctx.createGain();
+      sub.type = "sine";
+      sub.frequency.setValueAtTime(140, t);
+      sub.frequency.exponentialRampToValueAtTime(25, t + 0.65);
+      subG.gain.setValueAtTime(0.95, t);
+      subG.gain.exponentialRampToValueAtTime(0.001, t + 1.1);
+      sub.connect(subG); subG.connect(this.master);
+      sub.start(t); sub.stop(t + 1.15);
+
+      // Warstwowy krzyk / metaliczny huk
+      const banks = [
+        [305, 615, 950, 1510],
+        [265, 555, 1130, 1780],
+        [375, 735, 1320, 2050],
+        [235, 510, 885, 1640]
+      ];
+      banks[variant % 4].forEach((f, idx) => {
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = idx % 2 === 0 ? "sawtooth" : "square";
+        osc.frequency.setValueAtTime(f * 0.84, t);
+        osc.frequency.exponentialRampToValueAtTime(f * (1.28 + idx * 0.05), t + 0.14);
+        osc.frequency.exponentialRampToValueAtTime(f * 0.72, t + dur);
+        const filt = this.ctx.createBiquadFilter();
+        filt.type = "bandpass";
+        filt.frequency.value = f * 1.3;
+        filt.Q.value = 3.2;
+        g.gain.setValueAtTime(0.001, t);
+        g.gain.linearRampToValueAtTime(0.32, t + 0.03);
+        g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+        osc.connect(filt); filt.connect(g); g.connect(this.master);
+        osc.start(t); osc.stop(t + dur + 0.05);
+      });
+
+      // Szum statyczny
+      const len = Math.floor(this.ctx.sampleRate * dur);
+      const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      const n = this.ctx.createBufferSource();
+      n.buffer = buf;
+      const nf = this.ctx.createBiquadFilter();
+      nf.type = "bandpass";
+      nf.frequency.setValueAtTime(2200, t);
+      nf.frequency.exponentialRampToValueAtTime(800, t + dur);
+      nf.Q.value = 4;
+      const ng = this.ctx.createGain();
+      ng.gain.setValueAtTime(0.5, t);
+      ng.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      n.connect(nf); nf.connect(ng); ng.connect(this.master);
+      n.start(t);
+    }
+  };
+
+  /* =========================================================
+     4. SCENA SALI GIMNASTYCZNEJ (HTML5 CANVAS)
+     ========================================================= */
+  const sceneCanvas = document.getElementById("sceneCanvas");
+  const sCtx = sceneCanvas.getContext("2d");
+  const jsCanvas = document.getElementById("jumpscareCanvas");
+  const jsCtx = jsCanvas.getContext("2d");
+
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    sceneCanvas.width = Math.floor(window.innerWidth * dpr);
+    sceneCanvas.height = Math.floor(window.innerHeight * dpr);
+    sCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    jsCanvas.width = Math.floor(window.innerWidth * dpr);
+    jsCanvas.height = Math.floor(window.innerHeight * dpr);
+  }
+  window.addEventListener("resize", resize);
+  resize();
+
+  const STUDENTS = [
+    { rx: -0.64, d: 0.28, seed: 1.1 },
+    { rx: -0.22, d: 0.30, seed: 2.3 },
+    { rx:  0.22, d: 0.30, seed: 3.7 },
+    { rx:  0.64, d: 0.28, seed: 4.5 },
+    { rx: -0.56, d: 0.50, seed: 5.2 },
+    { rx: -0.20, d: 0.52, seed: 6.1 },
+    { rx:  0.20, d: 0.52, seed: 7.4 },
+    { rx:  0.56, d: 0.50, seed: 8.6 },
+    { rx: -0.36, d: 0.72, seed: 9.2 },
+    { rx:  0.36, d: 0.72, seed: 10.4 }
+  ];
+
+  function drawScene(time) {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const t = time * 0.001;
+    const stress = state.cycleErrors;
+
+    if (!state.inGame) {
+      sCtx.fillStyle = "#040406";
+      sCtx.fillRect(0, 0, w, h);
+      requestAnimationFrame(drawScene);
+      return;
+    }
+
+    const vx = w * 0.5;
+    const vy = h * 0.35;
+    const wallW = w * 0.44;
+    const wallH = h * 0.29;
+    const wx = vx - wallW / 2;
+    const wy = vy - wallH * 0.62;
+
+    // Migotanie świetlówek
+    let flicker = 1;
+    if (stress === 0) flicker = Math.random() < 0.015 ? 0.62 : 0.94 + Math.sin(t * 7) * 0.04;
+    else if (stress === 1) flicker = Math.random() < 0.06 ? 0.32 : 0.76 + Math.sin(t * 14) * 0.07;
+    else flicker = Math.random() < 0.18 ? 0.1 : 0.5 + Math.sin(t * 26) * 0.14;
+
+    // Tło i ściana tylna
+    sCtx.fillStyle = stress === 2 ? "#16080a" : "#0b0f13";
+    sCtx.fillRect(0, 0, w, h);
+
+    const wGrad = sCtx.createLinearGradient(0, wy, 0, wy + wallH);
+    wGrad.addColorStop(0, stress === 2 ? "#211214" : "#21272c");
+    wGrad.addColorStop(1, "#0f1215");
+    sCtx.fillStyle = wGrad;
+    sCtx.fillRect(wx, wy, wallW, wallH);
+
+    // Drabinki gimnastyczne (lewa część tylnej ściany)
+    sCtx.strokeStyle = "rgba(115, 92, 62, 0.38)";
+    sCtx.lineWidth = 2;
+    const ladX = wx + wallW * 0.08;
+    const ladW = wallW * 0.14;
+    sCtx.strokeRect(ladX, wy + wallH * 0.18, ladW, wallH * 0.78);
+    for (let r = 1; r <= 7; r++) {
+      const ry = wy + wallH * (0.18 + r * 0.1);
+      sCtx.beginPath();
+      sCtx.moveTo(ladX, ry);
+      sCtx.lineTo(ladX + ladW, ry);
+      sCtx.stroke();
+    }
+
+    // Ciemna obręcz kosza (prawa część tylnej ściany)
+    const hx = wx + wallW * 0.84;
+    const hy = wy + wallH * 0.28;
+    sCtx.fillStyle = "rgba(170,175,180,0.18)";
+    sCtx.strokeStyle = "rgba(255,255,255,0.22)";
+    sCtx.lineWidth = 1.5;
+    sCtx.fillRect(hx - 20, hy - 14, 40, 26);
+    sCtx.strokeRect(hx - 20, hy - 14, 40, 26);
+    sCtx.strokeStyle = "rgba(195, 65, 30, 0.48)";
+    sCtx.beginPath();
+    sCtx.ellipse(hx, hy + 12, 12, 3.8, 0, 0, Math.PI * 2);
+    sCtx.stroke();
+
+    // Zegar ścienny
+    const clkR = Math.max(10, wallW * 0.042);
+    sCtx.fillStyle = stress === 2 ? "#d7baba" : "#dad8cf";
+    sCtx.beginPath();
+    sCtx.arc(vx, wy + wallH * 0.2, clkR, 0, Math.PI * 2);
+    sCtx.fill();
+    sCtx.strokeStyle = "#222";
+    sCtx.lineWidth = 2;
+    sCtx.stroke();
+    const minAng = stress === 2 ? t * 4.2 : (t * 0.09) % (Math.PI * 2);
+    sCtx.strokeStyle = stress === 2 ? "#a8000c" : "#111";
+    sCtx.lineWidth = 1.6;
+    sCtx.beginPath();
+    sCtx.moveTo(vx, wy + wallH * 0.2);
+    sCtx.lineTo(vx + Math.cos(minAng) * clkR * 0.78, wy + wallH * 0.2 + Math.sin(minAng) * clkR * 0.78);
+    sCtx.stroke();
+
+    // Tablica
+    const bw = wallW * 0.44, bh = wallH * 0.34;
+    sCtx.fillStyle = "#111a15";
+    sCtx.strokeStyle = "#4d4233";
+    sCtx.lineWidth = 3;
+    sCtx.fillRect(vx - bw / 2, wy + wallH * 0.4, bw, bh);
+    sCtx.strokeRect(vx - bw / 2, wy + wallH * 0.4, bw, bh);
+    sCtx.fillStyle = stress === 2 ? "rgba(255,55,65,0.75)" : "rgba(220,220,210,0.58)";
+    sCtx.font = `bold ${Math.max(10, Math.floor(bw * 0.072))}px Georgia, serif`;
+    sCtx.textAlign = "center";
+    sCtx.fillText(stress === 2 ? "KONIEC CZASU" : "EGZAMIN MATURALNY", vx, wy + wallH * 0.6);
+
+    // Parkiet w perspektywie
+    const fGrad = sCtx.createLinearGradient(0, wy + wallH, 0, h);
+    fGrad.addColorStop(0, stress === 2 ? "#1e110f" : "#261c14");
+    fGrad.addColorStop(0.55, "#1a130d");
+    fGrad.addColorStop(1, "#080604");
+    sCtx.fillStyle = fGrad;
+    sCtx.beginPath();
+    sCtx.moveTo(wx, wy + wallH);
+    sCtx.lineTo(wx + wallW, wy + wallH);
+    sCtx.lineTo(w, h);
+    sCtx.lineTo(0, h);
+    sCtx.closePath();
+    sCtx.fill();
+
+    // Linie klepki
+    sCtx.strokeStyle = "rgba(255,255,255,0.045)";
+    sCtx.lineWidth = 1;
+    for (let i = -8; i <= 8; i++) {
+      sCtx.beginPath();
+      sCtx.moveTo(vx + (i / 8) * (wallW * 0.5), wy + wallH);
+      sCtx.lineTo(vx + (i / 8) * (w * 0.68), h);
+      sCtx.stroke();
+    }
+
+    // Długie migoczące świetlówki pod sufitem
+    [0.24, 0.52, 0.78].forEach((d, i) => {
+      const ly = wy * d;
+      const lw = w * (0.29 - d * 0.16);
+      const lh = Math.max(4, 12 - d * 7);
+      const off = stress === 2 && i === 1 && flicker < 0.3;
+      const a = off ? 0.05 : 0.45 * flicker;
+      sCtx.fillStyle = stress === 2 ? `rgba(180,225,160,${a})` : `rgba(215,240,255,${a})`;
+      sCtx.fillRect(vx - lw / 2, ly, lw, lh);
+    });
+
+    // Nauczyciel z daleka (0 błędów)
+    if (stress === 0) {
+      drawTeacher(vx + Math.sin(t * 0.45) * (wallW * 0.28), wy + wallH + 14, 0.48, stress, t);
+    }
+
+    // Uczniowie w rzędach
+    STUDENTS.slice().sort((a, b) => b.d - a.d).forEach((st, idx) => {
+      const sc = 1.25 - st.d * 0.85;
+      const sx = vx + st.rx * (w * 0.52) * sc;
+      const sy = wy + wallH + (1 - st.d) * (h * 0.34);
+      drawStudent(sx, sy, sc, stress, idx, st.seed, t);
+    });
+
+    // Nauczyciel bliżej (1 błąd) i tuż obok ławki (2 błędy)
+    if (stress === 1) {
+      drawTeacher(vx + Math.sin(t * 0.35) * 14, wy + wallH + h * 0.16, 0.94, stress, t);
+    } else if (stress === 2) {
+      drawTeacher(w * 0.79 + (Math.random() - 0.5) * 2.5, h * 0.68, 1.88, stress, t);
+    }
+
+    requestAnimationFrame(drawScene);
+  }
+
+  function drawStudent(x, y, scale, stress, idx, seed, t) {
+    sCtx.save();
+    sCtx.translate(x, y);
+    sCtx.scale(scale, scale);
+
+    // Ławka
+    sCtx.fillStyle = "#2b2219";
+    sCtx.fillRect(-52, 8, 104, 10);
+    sCtx.fillStyle = "#16120e";
+    sCtx.fillRect(-46, 18, 6, 40);
+    sCtx.fillRect(40, 18, 6, 40);
+
+    // Arkusz
+    sCtx.fillStyle = "rgba(215, 212, 198, 0.42)";
+    sCtx.fillRect(-20, 4, 40, 6);
+
+    if (stress === 2) sCtx.translate((Math.random() - 0.5) * 2.2, (Math.random() - 0.5) * 1.2);
+
+    // Sylwetka
+    sCtx.fillStyle = "#0e1114";
+    sCtx.beginPath();
+    sCtx.ellipse(0, 12, 27, 30, 0, Math.PI, 0, false);
+    sCtx.lineTo(29, 44);
+    sCtx.lineTo(-29, 44);
+    sCtx.closePath();
+    sCtx.fill();
+
+    // Głowa odwracająca się przy błędach
+    const headY = stress >= 1 ? -24 : -18 + Math.sin(t * 3 + seed) * 1.4;
+    sCtx.fillStyle = "#111316";
+    sCtx.beginPath();
+    sCtx.ellipse(0, headY, 14, 17, 0, 0, Math.PI * 2);
+    sCtx.fill();
+
+    if (stress === 2) {
+      sCtx.fillStyle = "rgba(200, 255, 205, 0.9)";
+      sCtx.beginPath();
+      sCtx.arc(-5, headY - 1, 2.1, 0, Math.PI * 2);
+      sCtx.arc(5, headY - 1, 2.1, 0, Math.PI * 2);
+      sCtx.fill();
+    } else if (stress === 1 && idx === 3) {
+      sCtx.fillStyle = "rgba(220, 255, 225, 0.55)";
+      sCtx.beginPath();
+      sCtx.arc(6, headY - 1, 1.5, 0, Math.PI * 2);
+      sCtx.fill();
+    }
+
+    sCtx.restore();
+  }
+
+  function drawTeacher(x, y, scale, stress, t) {
+    sCtx.save();
+    sCtx.translate(x, y);
+    sCtx.scale(scale, scale);
+    sCtx.translate(Math.sin(t * (stress === 2 ? 3.2 : 1.1)) * (stress === 2 ? 3 : 1.4), 0);
+
+    sCtx.fillStyle = "#0b0c0f";
+    sCtx.beginPath();
+    sCtx.moveTo(-34, -85);
+    sCtx.quadraticCurveTo(0, -104, 34, -85);
+    sCtx.lineTo(44, 72);
+    sCtx.lineTo(-44, 72);
+    sCtx.closePath();
+    sCtx.fill();
+
+    sCtx.fillStyle = "rgba(215,212,200,0.45)";
+    sCtx.beginPath();
+    sCtx.moveTo(-9, -91); sCtx.lineTo(0, -56); sCtx.lineTo(9, -91);
+    sCtx.closePath(); sCtx.fill();
+
+    const hg = sCtx.createRadialGradient(-4, -124, 3, 0, -118, 28);
+    hg.addColorStop(0, stress === 2 ? "#b8afa8" : "#8b847d");
+    hg.addColorStop(1, "#181513");
+    sCtx.fillStyle = hg;
+    sCtx.beginPath();
+    sCtx.ellipse(0, -118, 19, 24, 0, 0, Math.PI * 2);
+    sCtx.fill();
+
+    // Okulary z refleksem
+    sCtx.strokeStyle = "#b5b0a2";
+    sCtx.lineWidth = 1.6;
+    sCtx.strokeRect(-14, -125, 11, 8);
+    sCtx.strokeRect(3, -125, 11, 8);
+    sCtx.fillStyle = stress === 2 ? "rgba(255,60,70,0.92)" : "rgba(235,250,255,0.6)";
+    sCtx.fillRect(-13, -124, 9, 6);
+    sCtx.fillRect(4, -124, 9, 6);
+
+    sCtx.restore();
+  }
+
+  requestAnimationFrame(drawScene);
+
+  /* =========================================================
+     5. 4 WARIANTY JUMPSCARE'ÓW NA <CANVAS>
+     ========================================================= */
+  const flashOverlay = document.getElementById("flashOverlay");
+  const jsCaption = document.getElementById("jumpscareCaption");
+
+  function drawJumpscareFace(ctx, w, h, variant, elapsed) {
+    ctx.save();
+    ctx.fillStyle = variant === 2 && Math.sin(elapsed * 42) > 0.25 ? "#260104" : "#050405";
+    ctx.fillRect(0, 0, w, h);
+
+    // Wariant 2: wykrzywiona głowa za ramieniem
+    if (variant === 1) {
+      ctx.translate(w / 2, h / 2);
+      ctx.rotate(0.42 + Math.sin(elapsed * 28) * 0.08);
+      ctx.translate(-w / 2, -h / 2);
+    }
+
+    const cx = w * 0.5 + (Math.random() - 0.5) * 20;
+    const cy = h * 0.5 + (Math.random() - 0.5) * 20;
+    const r = Math.min(w, h) * (variant === 2 ? 0.44 : 0.36);
+
+    // Wariant 3: krwawiące wzory liniowe w tle
+    if (variant === 2) {
+      ctx.strokeStyle = "rgba(255, 25, 35, 0.45)";
+      ctx.lineWidth = 2.5;
+      for (let i = 0; i < 6; i++) {
+        ctx.beginPath();
+        ctx.moveTo(0, h * (0.1 + i * 0.16));
+        ctx.lineTo(w, h * (0.85 - i * 0.14));
+        ctx.stroke();
+      }
+      ctx.fillStyle = "rgba(255, 45, 55, 0.35)";
+      ctx.font = `italic ${Math.floor(r * 0.14)}px Georgia, serif`;
+      ctx.fillText("y = ax + b", w * 0.14, h * 0.22);
+      ctx.fillText("Ax + By + C = 0", w * 0.62, h * 0.8);
+    }
+
+    // Skóra / czaszka
+    const skin = ctx.createRadialGradient(cx - r * 0.12, cy - r * 0.2, r * 0.1, cx, cy, r * 1.15);
+    skin.addColorStop(0, variant === 0 ? "#eee3dc" : variant === 2 ? "#e2c8c5" : "#c5bab2");
+    skin.addColorStop(0.55, "#685c55");
+    skin.addColorStop(1, "#070506");
+    ctx.fillStyle = skin;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, r * 0.72, r * 1.06, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Żyły / cienie
+    ctx.strokeStyle = "rgba(38, 12, 14, 0.38)";
+    ctx.lineWidth = 1.5;
+    for (let i = 0; i < 36; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const d = Math.random() * r * 0.72;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * d, cy + Math.sin(a) * d);
+      ctx.lineTo(cx + Math.cos(a) * d + (Math.random() - 0.5) * 44, cy + Math.sin(a) * d + (Math.random() - 0.5) * 32);
+      ctx.stroke();
+    }
+
+    // Oczy i rozszerzone źrenice
+    const eyeY = cy - r * 0.16;
+    const eyeDX = r * 0.32;
+    [-1, 1].forEach(side => {
+      const ex = cx + side * eyeDX;
+      ctx.fillStyle = "#080405";
+      ctx.beginPath();
+      ctx.ellipse(ex, eyeY, r * 0.24, r * 0.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#eadbd6";
+      ctx.beginPath();
+      ctx.ellipse(ex, eyeY, r * 0.15, r * 0.115, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = variant === 2 ? "#ff1424" : "#000";
+      ctx.beginPath();
+      ctx.arc(ex, eyeY, r * 0.068, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#fff";
+      ctx.beginPath();
+      ctx.arc(ex - r * 0.02, eyeY - r * 0.02, r * 0.02, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    // Okulary (pęknięte w wariancie 2)
+    if (variant === 0 || variant === 1) {
+      ctx.strokeStyle = "#d9d4c8";
+      ctx.lineWidth = 4;
+      ctx.strokeRect(cx - eyeDX - r * 0.2, eyeY - r * 0.15, r * 0.4, r * 0.29);
+      ctx.strokeRect(cx + eyeDX - r * 0.2, eyeY - r * 0.15, r * 0.4, r * 0.29);
+      if (variant === 1) {
+        ctx.strokeStyle = "rgba(255,255,255,0.9)";
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(cx - eyeDX - r * 0.1, eyeY - r * 0.14);
+        ctx.lineTo(cx - eyeDX + r * 0.05, eyeY + r * 0.03);
+        ctx.lineTo(cx - eyeDX + r * 0.18, eyeY + r * 0.11);
+        ctx.stroke();
+      }
+    }
+
+    // Wykrzywiona szczęka i zęby
+    const my = cy + r * 0.56;
+    ctx.fillStyle = "#060102";
+    ctx.beginPath();
+    ctx.ellipse(cx, my, r * 0.36, r * 0.33, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#d8cfc0";
+    for (let i = -5; i <= 5; i++) {
+      const tx = cx + i * r * 0.058;
+      ctx.fillRect(tx - r * 0.022, my - r * 0.25, r * 0.044, r * 0.11);
+      ctx.fillRect(tx - r * 0.022, my + r * 0.14, r * 0.044, r * 0.1);
+    }
+
+    // Wariant 4: dłonie chwytające za krawędź arkusza
+    if (variant === 3) {
+      ctx.fillStyle = "#161212";
+      for (let f = 0; f < 4; f++) {
+        ctx.fillRect(-10, h * (0.25 + f * 0.15), w * 0.12, 26);
+        ctx.fillRect(w * 0.88 + 10, h * (0.25 + f * 0.15), w * 0.12, 26);
+      }
+    }
+
+    // Ziarno VHS
+    ctx.fillStyle = "rgba(255,255,255,0.1)";
+    for (let g = 0; g < 16; g++) {
+      ctx.fillRect(0, Math.random() * h, w, 1 + Math.random() * 4);
+    }
+
+    ctx.restore();
+  }
+
+  function triggerJumpscare(onDone) {
+    state.locked = true;
+    state.jumpscares++;
+    const variant = state.scareVariant % 4;
+    state.scareVariant++;
+
+    AudioEngine.playJumpscare(variant);
+    document.body.classList.add("screen-shake", "glitch-hit");
+    jsCanvas.style.opacity = "1";
+    jsCaption.textContent = variant === 3 ? "KONIEC CZASU" : "";
+    jsCaption.style.opacity = variant === 3 ? "1" : "0";
+
+    const start = performance.now();
+    const duration = 1600;
+
+    function anim(now) {
+      const elapsed = now - start;
+      const p = Math.min(elapsed / duration, 1);
+      const zoom = 0.78 + Math.pow(p, 0.35) * 0.72 + Math.sin(elapsed * 0.07) * 0.06;
+      jsCanvas.style.transform = `scale(${zoom.toFixed(3)})`;
+      flashOverlay.style.opacity = Math.random() < 0.28 ? (0.35 + Math.random() * 0.45).toString() : "0";
+      drawJumpscareFace(jsCtx, jsCanvas.width, jsCanvas.height, variant, elapsed * 0.001);
+
+      if (p < 1) {
+        requestAnimationFrame(anim);
+      } else {
+        jsCanvas.style.opacity = "0";
+        jsCanvas.style.transform = "scale(1)";
+        jsCaption.style.opacity = "0";
+        flashOverlay.style.opacity = "0";
+        document.body.classList.remove("screen-shake", "glitch-hit");
+        state.locked = false;
+        if (onDone) onDone();
+      }
+    }
+    requestAnimationFrame(anim);
+  }
+
+  /* =========================================================
+     6. LOGIKA TESTU I INTERFEJSU
+     ========================================================= */
+  const el = {
+    startScreen: document.getElementById("startScreen"),
+    gameScreen: document.getElementById("gameScreen"),
+    endScreen: document.getElementById("endScreen"),
+    playBtn: document.getElementById("playBtn"),
+    muteBtn: document.getElementById("muteBtn"),
+    qCounter: document.getElementById("qCounter"),
+    questionText: document.getElementById("questionText"),
+    optionsGrid: document.getElementById("optionsGrid"),
+    nextRow: document.getElementById("nextRow"),
+    statusText: document.getElementById("statusText"),
+    nextBtn: document.getElementById("nextBtn"),
+    s1: document.getElementById("strike1"),
+    s2: document.getElementById("strike2"),
+    s3: document.getElementById("strike3"),
+    retryBtn: document.getElementById("retryBtn"),
+    homeBtn: document.getElementById("homeBtn")
+  };
+
+  function shuffle(arr) {
+    const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+
+  function updateStressUI() {
+    document.body.classList.remove("stress-1", "stress-2");
+    [el.s1, el.s2, el.s3].forEach((m, i) => m.classList.toggle("active", i < state.cycleErrors));
+    if (state.cycleErrors === 1) document.body.classList.add("stress-1");
+    if (state.cycleErrors === 2) document.body.classList.add("stress-2");
+    AudioEngine.updateStress();
+  }
+
+  function renderQuestion() {
+    const q = QUESTIONS[state.qIndex];
+    state.answered = false;
+    state.shuffledOptions = shuffle(q.options);
+
+    el.qCounter.textContent = `${state.qIndex + 1} / ${QUESTIONS.length}`;
+    el.questionText.innerHTML = q.q;
+    el.optionsGrid.innerHTML = "";
+
+    const letters = ["A", "B", "C", "D"];
+    state.shuffledOptions.forEach((opt, i) => {
+      const btn = document.createElement("button");
+      btn.className = "option-btn";
+      btn.innerHTML = `<span class="opt-letter">${letters[i]}</span><span>${opt.html}</span>`;
+      btn.addEventListener("click", () => handleAnswer(i, btn));
+      el.optionsGrid.appendChild(btn);
+    });
+
+    el.nextRow.classList.remove("show");
+    el.nextBtn.textContent = state.qIndex === QUESTIONS.length - 1 ? "ZAKOŃCZ →" : "NASTĘPNE →";
+  }
+
+  function handleAnswer(idx, btn) {
+    if (state.answered || state.locked) return;
+    state.answered = true;
+
+    const chosen = state.shuffledOptions[idx];
+    const all = el.optionsGrid.querySelectorAll(".option-btn");
+    all.forEach(b => b.disabled = true);
+
+    if (chosen.ok) {
+      state.score++;
+      btn.classList.add("correct");
+      AudioEngine.playCorrect();
+      el.statusText.className = "next-status-ok";
+      el.statusText.textContent = "Poprawna odpowiedź.";
+      el.nextRow.classList.add("show");
+    } else {
+      state.totalErrors++;
+      state.cycleErrors++;
+      btn.classList.add("wrong");
+      all.forEach((b, i) => {
+        if (state.shuffledOptions[i].ok) b.classList.add("correct");
+      });
+      AudioEngine.playWrong();
+
+      document.body.classList.add("glitch-hit");
+      setTimeout(() => document.body.classList.remove("glitch-hit"), 220);
+
+      if (state.cycleErrors >= 3) {
+        el.s3.classList.add("active");
+        triggerJumpscare(() => {
+          state.cycleErrors = 0;
+          updateStressUI();
+          if (state.qIndex < QUESTIONS.length - 1) {
+            state.qIndex++;
+            renderQuestion();
+          } else {
+            showEndScreen();
+          }
+        });
+      } else {
+        updateStressUI();
+        el.statusText.className = "next-status-err";
+        el.statusText.textContent = "Błędna odpowiedź.";
+        el.nextRow.classList.add("show");
+      }
+    }
+  }
+
+  function startGame() {
+    state.inGame = true;
+    state.qIndex = 0;
+    state.score = 0;
+    state.cycleErrors = 0;
+    state.totalErrors = 0;
+    state.jumpscares = 0;
+    state.scareVariant = 0;
+
+    AudioEngine.init();
+    document.body.classList.add("in-game");
+    updateStressUI();
+
+    el.startScreen.classList.remove("active");
+    el.endScreen.classList.remove("active");
+    el.gameScreen.classList.add("active");
+
+    renderQuestion();
+  }
+
+  function showEndScreen() {
+    state.inGame = false;
+    document.body.classList.remove("stress-1", "stress-2");
+
+    const pct = Math.round((state.score / QUESTIONS.length) * 100);
+    const passed = pct >= 30;
+    document.getElementById("endScore").textContent = `${state.score}/${QUESTIONS.length}`;
+    document.getElementById("endPct").textContent = `${pct}%`;
+    document.getElementById("endScares").textContent = state.jumpscares;
+
+    const v = document.getElementById("endVerdict");
+    v.textContent = passed
+      ? "ZDAŁEŚ — ALE COŚ ZOSTAŁO NA SALI"
+      : "NIE ZDAŁEŚ — ARKUSZ ZOSTANIE NA ZAWSZE";
+    v.className = "end-verdict " + (passed ? "pass" : "fail");
+
+    el.gameScreen.classList.remove("active");
+    el.endScreen.classList.add("active");
+  }
+
+  function goHome() {
+    state.inGame = false;
+    state.cycleErrors = 0;
+    document.body.classList.remove("in-game", "stress-1", "stress-2");
+    el.endScreen.classList.remove("active");
+    el.gameScreen.classList.remove("active");
+    el.startScreen.classList.add("active");
+  }
+
+  el.playBtn.addEventListener("click", startGame);
+  el.retryBtn.addEventListener("click", startGame);
+  el.homeBtn.addEventListener("click", goHome);
+
+  el.nextBtn.addEventListener("click", () => {
+    if (state.locked) return;
+    if (state.qIndex < QUESTIONS.length - 1) {
+      state.qIndex++;
+      renderQuestion();
+    } else {
+      showEndScreen();
+    }
+  });
+
+  el.muteBtn.addEventListener("click", () => {
+    const muted = AudioEngine.toggleMute();
+    el.muteBtn.textContent = muted ? "DŹWIĘK: WYŁ" : "DŹWIĘK: WŁ";
+  });
+})();
+</script>
+</body>
+</html>
